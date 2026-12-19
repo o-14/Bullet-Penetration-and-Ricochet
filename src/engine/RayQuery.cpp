@@ -10,6 +10,8 @@
 #include "engine/RayQuery.h"
 
 #include "pch.h"
+#include "runtime/Diagnostics.h"
+#include "runtime/ContinuationState.h"
 
 #include <algorithm>
 
@@ -166,9 +168,12 @@ namespace BPR::Engine
         }
         pick.collector = nullptr;
         if (diagnostics) {
-            REX::INFO(
-                "[BPR-DIAG] ray query returned={} collected={} retained={} dropped={} layers={:016X} group={}",
-                returnedObject, hitCount, output.count, output.dropped, layers, group);
+            Diagnostics::Event event{.kind=Diagnostics::Kind::Ray};
+            event.handle=Runtime::ProjectileHandleValue(projectile);
+            event.integers[0]=returnedObject;event.integers[1]=hitCount;
+            event.integers[2]=static_cast<std::uint32_t>(output.count);
+            event.integers[3]=static_cast<std::uint32_t>(output.dropped);event.integers[4]=group;
+            Diagnostics::Publish(event);
         }
         return output;
     }

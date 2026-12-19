@@ -67,6 +67,7 @@ namespace BPR::Core
         std::uint32_t priorRebounds{ 0 };
         std::uint64_t variationSeed{ 0 };
         ReboundMode mode{ ReboundMode::kGlancingPriority };
+        bool hasTypedWeaponDamage{false};
     };
 
     struct ReboundResult

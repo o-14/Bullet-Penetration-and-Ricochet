@@ -1,3 +1,4 @@
+#include "runtime/Diagnostics.h"
 /*
  * Fallout 4 replacement-projectile launching and the fallback shooter repair
  * are informed by Penetration System by jarari and used under its MIT license.
@@ -10,8 +11,10 @@
 #include "engine/ProjectileLauncher.h"
 
 #include "core/ContinuationPlacement.h"
+#include "core/ContinuationPower.h"
 #include "core/Vector3.h"
 #include "engine/ProjectileMotion.h"
+#include "engine/VisualDiagnostics.h"
 #include "pch.h"
 
 #include <algorithm>
@@ -47,6 +50,7 @@ namespace BPR::Engine
             const RE::Projectile* source{ nullptr };
             bool deferShooterAtLaunch{ false };
             bool diagnostics{ false };
+            Core::ContinuationPower power;
         };
 
         RE::BGSProjectile* BaseProjectile(RE::Projectile& projectile) noexcept
@@ -74,6 +78,7 @@ namespace BPR::Engine
             float surfaceTolerance,
             const Runtime::ChainState& state,
             ContinuationKind kind,
+            bool /*energyBeam*/,
             bool diagnostics) noexcept
         {
             const auto outgoing = Core::Normalize(direction);
@@ -149,7 +154,18 @@ namespace BPR::Engine
             if (auto* arrow = RE::fallout_cast<RE::ArrowProjectile*>(&source)) {
                 request.data.poison = arrow->poison;
             }
-            request.data.power = source.power * relativePowerScale;
+            // Never interpret a non-weapon TBO instance as ranged weapon data.
+            // The engine divides both native beam and missile-style pellets.
+            // Use the fired instance's count, never an ammunition profile.
+            const auto* firedInstance=weapon?
+                static_cast<const RE::TESObjectWEAP::InstanceData*>(source.weaponSource.instanceData.get()):nullptr;
+            const auto count=firedInstance&&firedInstance->rangedData?
+                std::max<int>(firedInstance->rangedData->numProjectiles,1):1;
+            const auto power=Core::PrepareContinuationPower(source.power,relativePowerScale,
+                static_cast<std::uint32_t>(count));
+            if(!power)return std::nullopt;
+            request.power=*power;
+            request.data.power=power->launchArgument;
             request.data.scale = std::isfinite(source.scale) && source.scale > 0.0F ? source.scale : 1.0F;
             request.data.targetLimb = source.targetLimb.get();
             request.data.coneOfFireRadiusMult = 0.0F;
@@ -166,11 +182,33 @@ namespace BPR::Engine
             if (auto target = request.desiredTarget.get()) {
                 request.data.homingTarget = target.get();
             }
-            RE::ProjectileHandle handle = EngineLaunch(request.data);
+            const auto visualParent=Diagnostics::Active()&&request.source ?
+                Runtime::ProjectileHandleValue(const_cast<RE::Projectile&>(*request.source)) : 0;
+            RE::ProjectileHandle handle = [&] {
+                const VisualDiagnosticLaunchScope visualScope(request.chain.chainID,
+                    visualParent,request.impactOrigin);
+                return EngineLaunch(request.data);
+            }();
             auto reference = handle ? handle.get() : nullptr;
             RE::Projectile* projectile = reference ? reference->As<RE::Projectile>() : nullptr;
             if (!handle || !projectile) {
                 return false;
+            }
+            VisualDiagnosticBind(*projectile,request.chain.chainID,visualParent,true,request.impactOrigin);
+            VisualDiagnosticSnapshot(*projectile,"launch-return");
+            if(request.diagnostics){
+                const auto* instance=request.data.fromWeapon.object?
+                    static_cast<const RE::TESObjectWEAP::InstanceData*>(request.data.fromWeapon.instanceData.get()):nullptr;
+                const auto count=instance&&instance->rangedData?instance->rangedData->numProjectiles:0;
+                BPR::Diagnostics::Event e{.kind=BPR::Diagnostics::Kind::Launch,
+                    .chain=request.chain.chainID,.handle=handle.get_handle(),
+                    .projectile=request.projectileForm,.ammo=request.ammoForm};
+                e.integers[0]=projectile->IsBeamProjectile();e.integers[1]=static_cast<std::uint32_t>(std::max<int>(count,0));
+                e.integers[2]=request.power.nativeDivisor;
+                e.numbers[0]=request.source?request.source->power:0;
+                e.numbers[1]=request.data.power;e.numbers[2]=projectile->power;
+                e.numbers[3]=request.power.expected;
+                BPR::Diagnostics::Label(e,"continuation-power-transport");BPR::Diagnostics::Publish(e);
             }
             const std::uint32_t handleValue = handle.get_handle();
             const bool sourceShooterPresent = static_cast<bool>(request.sourceShooter);
@@ -192,8 +230,20 @@ namespace BPR::Engine
                     std::min(projectile->range, request.chain.remainingRange) : request.chain.remainingRange;
             }
             if (projectile->IsBeamProjectile()) {
-                static_cast<RE::BeamProjectile*>(projectile)->flags &= ~0x20000000ULL;
+                // Native Beam::UpdateImpl tests bit 29 before choosing
+                // its visual source and orientation. Clearing it resolves a
+                // weapon/muzzle source even when launchData.origin is correct.
+                // Verified in owned 1.10.163, 1.10.984, 1.11.221 and 1.11.240
+                // engines; native branches and offsets are recorded in docs.
+                // Only ricochets change; launch fields, penetration and Missile
+                // paths stay unchanged. Unsupported runtimes are rejected.
+                constexpr std::uint64_t placedVisualOrigin=0x20000000ULL;
+                if(request.kind==ContinuationKind::kRebound)
+                    projectile->flags |= placedVisualOrigin;
+                else
+                    projectile->flags &= ~placedVisualOrigin;
             }
+            VisualDiagnosticSnapshot(*projectile,"launch-final");
             if (!request.source) {
                 return false;
             }
@@ -230,7 +280,7 @@ namespace BPR::Engine
                 } else if (shooterPreserved) {
                     shooterPath = "native";
                 }
-                REX::INFO(
+                BPR::Diagnostics::Trace(
                     "[BPR-DIAG] continuation chain={} handle={:08X} kind={} projectile={:08X} ammo={:08X} impact=({:.2f},{:.2f},{:.2f}) launch=({:.2f},{:.2f},{:.2f}) actual=({:.2f},{:.2f},{:.2f}) clearance={:.3f} normalClearance={:.3f} forwardClearance={:.3f} placementMode={} usedNormal={} requested=({:.4f},{:.4f},{:.4f}) actualDirection=({:.4f},{:.4f},{:.4f}) alignment={:.4f} movement=({:.3f},{:.3f},{:.3f}) velocity=({:.3f},{:.3f},{:.3f}) angles=({:.4f},{:.4f}) shooterPath={} sourceShooterPresent={} shooterPreserved={} contactNormalSet={} power={:.5f} damage={:.3f}",
                     request.chain.chainID, handleValue,
                     request.kind == ContinuationKind::kPenetration ? "penetration" : "rebound",
@@ -272,11 +322,12 @@ namespace BPR::Engine
         float surfaceTolerance,
         const Runtime::ChainState& state,
         ContinuationKind kind,
+        bool energyBeam,
         bool diagnostics) noexcept
     {
         auto request = Capture(
             source, origin, direction, surfaceNormal, relativePowerScale,
-            remainingFraction, surfaceTolerance, state, kind, diagnostics);
+            remainingFraction, surfaceTolerance, state, kind, energyBeam, diagnostics);
         return request && Execute(std::move(*request));
     }
 }

@@ -134,7 +134,7 @@
           "help": "Higher values require more glancing hits. Lower values allow more direct hits. Default: 70.",
           "valueOptions": { "min": 0, "max": 90, "step": 1, "sourceType": "ModSettingFloat" }
         },
-        { "text": "Ricochet angles are calculated as 90 degrees minus the configured value. A value of 70 requires a 20 degree angle to ricochet.", "type": "text" },
+        { "text": "A lower value allows for steeper, more direct ricochets. A value of 70 requires a 20 degree angle to ricochet.", "type": "text" },
         {
           "id": "fVariationDegrees:Rebound",
           "text": "Direction Variation",
@@ -177,9 +177,9 @@
         { "text": "Projectile Visuals", "type": "section" },
         {
           "id": "bSuppressProjectileTrails:Visuals",
-          "text": "Hide tracer and vapor trails",
+          "text": "Hide original tracer and vapor trails",
           "type": "switcher",
-          "help": "Hides complete stock tracer and vapor effects for initial shots and continuations. Explosive projectile models remain visible.",
+          "help": "Hides non-laser tracers and vapor trails. Laser beams stay visible. Default: On.",
           "valueOptions": { "sourceType": "ModSettingBool" }
         },
         { "text": "Changes apply when the Pause menu closes. No save reload is required.", "type": "text" }
@@ -188,12 +188,12 @@
     {
       "pageDisplayName": "Diagnostics",
       "content": [
-        { "text": "Logging", "type": "section" },
+        { "text": "Built-in Logging", "type": "section" },
         {
           "id": "bDetailedLogging:Diagnostics",
-          "text": "Detailed impact logging",
+          "text": "Enable logging",
           "type": "switcher",
-          "help": "Writes per-impact diagnostics. Leave disabled for normal play.",
+          "help": "Writes settings and impact results to Documents\\My Games\\Fallout4\\F4SE\\BPR.log. Default: Off.",
           "valueOptions": { "sourceType": "ModSettingBool" }
         },
         { "text": "Changes apply when the Pause menu closes. No save reload is required.", "type": "text" }

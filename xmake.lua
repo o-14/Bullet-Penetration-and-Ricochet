@@ -3,8 +3,8 @@ includes("lib/commonlibf4")
 
 -- name and version
 local plugin_name = "BPR"
-local project_version = "3.1.0"
-local plugin_version = "3.1.0"
+local project_version = "3.2.0"
+local plugin_version = "3.2.0"
 local plugin_version_major, plugin_version_minor, plugin_version_patch =
     plugin_version:match("^(%d+)%.(%d+)%.(%d+)$")
 local plugin_version_tweak = "0"
@@ -25,6 +25,7 @@ add_defines("COMMONLIB_RUNTIMECOUNT=3")
 
 -- define targets
 target(plugin_name)
+    set_symbols("debug")
     add_rules("commonlibf4.plugin", {
         name = plugin_name,
         author = "o14",
@@ -51,3 +52,17 @@ target(plugin_name)
         target:remove("files", path.join(target:configdir(), "commonlib-plugin.rc"))
         target:add("files", "res/bpr-version.rc")
     end)
+
+target("BPRDiagnostics")
+    set_kind("shared")
+    set_symbols("debug")
+    add_deps("commonlibf4")
+    add_files("diagnostics/*.cpp", "src/config/IniDocument.cpp", "res/diagnostics-version.rc")
+    add_includedirs("src")
+    add_defines("COMMONLIB_RUNTIMECOUNT=3")
+
+target("BPRPolicyTests")
+    set_kind("binary")
+    set_default(false)
+    add_files("tests/visual-policy.cpp", "src/core/*.cpp", "src/config/*.cpp")
+    add_includedirs("src")

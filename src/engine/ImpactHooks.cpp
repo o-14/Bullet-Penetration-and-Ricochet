@@ -3,6 +3,7 @@
 #include "runtime/ContinuationState.h"
 #include "runtime/ImpactProcessor.h"
 #include "runtime/RuntimeConfig.h"
+#include "runtime/Diagnostics.h"
 #include "pch.h"
 
 #include <atomic>
@@ -37,8 +38,7 @@ namespace BPR::Engine
 
         bool DiagnosticsEnabled() noexcept
         {
-            const Runtime::Configuration configuration = Runtime::AcquireConfiguration();
-            return configuration && Runtime::GlobalSettings(*configuration).detailedLogging;
+            return Diagnostics::Active();
         }
 
         template <class ProjectileType>
@@ -61,10 +61,10 @@ namespace BPR::Engine
                     function(projectile, creation) : std::numeric_limits<std::uint32_t>::max();
                 if (projectile && result != std::numeric_limits<std::uint32_t>::max()) {
                     if (DiagnosticsEnabled()) {
-                        REX::INFO(
-                            "[BPR-DIAG] AddImpact observed handle={:08X} result={} impacts={}",
-                            Runtime::ProjectileHandleValue(*projectile), result,
-                            projectile->impacts.size());
+                        Diagnostics::Event event{.kind=Diagnostics::Kind::Impact,
+                            .handle=Runtime::ProjectileHandleValue(*projectile)};
+                        event.integers[0]=result;event.integers[1]=static_cast<std::uint32_t>(projectile->impacts.size());
+                        Diagnostics::Label(event,"AddImpact");Diagnostics::Publish(event);
                     }
                     Runtime::ProcessProjectileImpact(
                         *projectile, Runtime::ImpactPhase::kImpactAdded);
@@ -96,8 +96,6 @@ namespace BPR::Engine
             AddImpactHook<RE::MissileProjectile>::Install(RE::MissileProjectile::VTABLE[0]);
             AddImpactHook<RE::BeamProjectile>::Install(RE::BeamProjectile::VTABLE[0]);
             AddImpactHook<RE::ArrowProjectile>::Install(RE::ArrowProjectile::VTABLE[0]);
-            REX::INFO(
-                "BPR ProcessImpacts and AddImpact hooks installed for projectile, missile, beam, and arrow classes");
             return true;
         } catch (const std::exception& exception) {
             REX::ERROR("BPR impact hook installation failed: {}", exception.what());

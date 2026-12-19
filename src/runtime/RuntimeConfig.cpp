@@ -1,3 +1,5 @@
+#include "runtime/Diagnostics.h"
+#include "runtime/Logging.h"
 #include "runtime/RuntimeConfig.h"
 
 #include "config/IniDocument.h"
@@ -219,7 +221,7 @@ namespace BPR::Runtime
                 _inferredMaterials = inferredMaterials;
                 _fallbackMaterials = fallbackMaterials;
                 for (const std::string& plugin : _missingPlugins) {
-                    REX::INFO("BPR skipped optional configuration entries for missing plugin '{}'", plugin);
+                    BPR::Diagnostics::Trace("BPR skipped optional configuration entries for missing plugin '{}'", plugin);
                 }
                 if (_invalidEntries != 0) {
                     REX::WARN("BPR ignored {} malformed or unresolved configuration entries", _invalidEntries);
@@ -389,17 +391,17 @@ namespace BPR::Runtime
             }
             SnapshotBuilder builder(*handler);
             auto next = builder.Build();
-            REX::INFO(
+            BPR::Diagnostics::Trace(
                 "BPR configuration loaded: {} ammo depths, {} explicit ammo profiles, {} surface families, {} record assignments ({} loaded), {} identifier assignments, {} patterns, {} cached materials ({} inferred, {} fallback)",
                 next->ammoDepth.size(), next->ammoProfiles.size(), next->data.surfaceFamilies.size(),
                 next->data.surfaceRecordAssignments.size(), builder.RecordAssignedMaterials(),
                 next->data.surfaceAssignments.size(), next->data.surfacePatterns.size(),
                 next->materialCache.size(), builder.InferredMaterials(), builder.FallbackMaterials());
-            REX::INFO("BPR projectile classification: exact ammo override first; runtime beam record fallback excludes ballistic Alt Trigger");
+            BPR::Diagnostics::Trace("BPR projectile classification: exact ammo override first; runtime beam record fallback excludes ballistic Alt Trigger");
             const Config::RuntimeSettings& effective = next->data.runtime;
-            REX::INFO(
+            BPR::Diagnostics::Trace(
                 "BPR effective settings: diagnostics={} trailsSuppressed={} falloff={:.3f} penetrationVariation={:.2f} repeatActor={} receiver={}/{:.3f}[{:.3f},{:.3f}] rebound={} props={} materialAngles={} materialLoss={} chance={:.2f} ricochetAngle={:.2f} costs={:.2f}/{:.2f} repeat={:.3f} reboundVariation={:.2f}",
-                effective.detailedLogging, effective.suppressProjectileTrails,
+                BPR::Diagnostics::Active(), effective.suppressProjectileTrails,
                 effective.damageFalloffExponent, effective.penetrationVariationDegrees,
                 effective.preventRepeatActor,
                 effective.receiver.enabled, effective.receiver.exponent,
@@ -410,7 +412,7 @@ namespace BPR::Runtime
                 effective.rebound.baseEnergyCost,
                 effective.rebound.incidenceEnergyCost, effective.rebound.repeatPenalty,
                 effective.rebound.variationDegrees);
-            REX::INFO(
+            BPR::Diagnostics::Trace(
                 "BPR effective shooter controls: player=P{} R{} limits={}/{} npc=P{} R{} limits={}/{} unknown=P{} R{} limits={}/{}",
                 effective.impactPolicy.player.enablePenetration,
                 effective.impactPolicy.player.enableRicochet,
@@ -424,7 +426,8 @@ namespace BPR::Runtime
                 effective.impactPolicy.unknown.enableRicochet,
                 effective.impactPolicy.unknown.maxPenetrations,
                 effective.impactPolicy.unknown.maxRicochets);
-            g_configuration.store(std::move(next), std::memory_order_release);
+            g_configuration.store(next, std::memory_order_release);
+            BPR::Logging::ConfigurationApplied(effective,next->ammoDepth.size(),next->ammoProfiles.size(),next->materialCache.size());
         } catch (const std::exception& exception) {
             REX::ERROR("BPR configuration reload failed: {}", exception.what());
         } catch (...) {

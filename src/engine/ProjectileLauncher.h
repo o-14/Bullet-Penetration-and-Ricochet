@@ -28,5 +28,6 @@ namespace BPR::Engine
         float surfaceTolerance,
         const Runtime::ChainState& state,
         ContinuationKind kind,
+        bool energyBeam,
         bool diagnostics) noexcept;
 }

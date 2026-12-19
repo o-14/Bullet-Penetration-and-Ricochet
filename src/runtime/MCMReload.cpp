@@ -1,3 +1,5 @@
+#include "runtime/Diagnostics.h"
+#include "runtime/Logging.h"
 #include "runtime/MCMReload.h"
 
 #include "runtime/RuntimeConfig.h"
@@ -53,7 +55,8 @@ namespace BPR::Runtime
                 if (current != _stamp) {
                     ReloadConfiguration();
                     _stamp = ReadStamp();
-                    REX::INFO("BPR applied MCM settings after the Pause menu closed");
+                    BPR::Diagnostics::Trace("BPR applied MCM settings after the Pause menu closed");
+                    BPR::Logging::MCMChanged();
                 }
                 return RE::BSEventNotifyControl::kContinue;
             }
@@ -82,7 +85,7 @@ namespace BPR::Runtime
             listener.Capture();
             ui->GetEventSource<RE::MenuOpenCloseEvent>()->RegisterSink(&listener);
             installed = true;
-            REX::INFO("BPR MCM reload listener installed");
+            BPR::Diagnostics::Trace("BPR MCM reload listener installed");
         }
     }
 

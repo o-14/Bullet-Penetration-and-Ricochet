@@ -1,63 +1,71 @@
-Bullet Penetration and Ricochet 3.1.0
+Bullet Penetration and Ricochet 3.2.0
 ===================================
 
-BPR adds material-aware bullet penetration and ricochets without an ESP or
-per-weapon patch requirement.
+BPR adds real-time, material-aware bullet penetration and ricochets without an
+ESP or per-weapon patch requirement.
 
 Requirements
 ------------
-- Fallout 4 1.10.163, 1.10.984, 1.11.191, 1.11.221, or 1.11.240
+- Fallout 4 1.10.163, 1.10.984, 1.11.221 or 1.11.240
 - Matching F4SE and Address Library versions
 - Mod Configuration Menu is optional
 
-One BPR.dll supports all five listed runtimes.
+Fallout 4 1.11.191 is no longer supported.
 
 Installation
 ------------
-Remove any older BPR installation, then install this archive with a mod
-manager. Do not install multiple BPR versions together.
-
-Configuration
--------------
-Main settings:
-  Data/F4SE/Plugins/BPR.ini
-
-Material, ammunition, and optional compatibility layers:
-  Data/F4SE/Plugins/BPR/*.ini
-
-Layer files load alphabetically. Later filenames override earlier files. MCM
-changes apply when the Pause menu closes; no save reload is required.
-
-Material-specific ricochet angles are on by default; material-specific loss is off.
-Armament, Munitions, and Caliber Complex patches are separate downloads.
-Install only the patches for ammunition mods you use.
+Install this archive with a mod manager, replacing the previous BPR version.
+Do not install multiple BPR versions together. Armament, Munitions and Caliber
+Complex compatibility patches are separate downloads; install only those for
+ammunition mods you use.
 
 Features
 --------
-- Caliber-, projectile-, receiver-, material-, and thickness-aware penetration.
-- Cumulative damage retention across multiple surfaces.
-- Material- and angle-aware ricochets.
-- Optional, scalable angles for eligible material families, including terrain and water.
-- Vegetation permits penetration but does not ricochet.
-- Small material-specific ricochet loss.
-- Separate player, NPC, prop, and continuation-limit controls.
-- Exact coverage for all 156 base-game and official DLC material records.
-- Safe parent, pattern, and general fallback for additional material records.
-- Preserves original projectile physics and shooter ownership.
-- No permanent save data.
+- Caliber-, projectile-, receiver-, material- and thickness-aware penetration.
+- Cumulative damage and power loss through multiple surfaces and ricochets.
+- Material- and angle-aware ricochets with configurable chance and variation.
+- Separate player/NPC controls, prop ricochet control and continuation limits.
+- Repeat-actor protection and safe unknown-ammo/material fallbacks.
+- Preserves custom projectile physics, ammunition, weapon and shooter context.
+- Native ricochet tracers and vapor trails begin near the impact point.
+- Optional hiding of non-laser tracers and vapor trails.
 
-Detailed logging is disabled by default. When enabled, the log is written to:
-  Documents/My Games/Fallout4/F4SE/BPR.log
+Configuration
+-------------
+Use MCM or edit these files under the game's Data folder:
+  F4SE/Plugins/BPR.ini          Main settings
+  F4SE/Plugins/BPR/*.ini       Ammo, material and compatibility layers
+  MCM/Settings/BPR.ini         Saved MCM settings
 
-Version 3.1.0
---------------------
-- Fine-tunes vanilla and supported mod ammunition penetration.
-- Adds optional material-specific ricochet angles and mild damage/power loss.
-- Disables vegetation ricochets without changing vegetation penetration.
-- Adds Fallout 4 1.10.984 support through the existing NG runtime path.
-- Widens material-specific ricochet windows while preserving distinct families.
-- Allows very shallow ballistic ricochets from water and other soft surfaces.
-- Scales every material angle with the player's global Ricochet Angle setting.
-- Keeps the global ricochet chance universal across every material.
+Layer files load alphabetically; later files override earlier files. MCM
+changes apply when the Pause menu closes. No save reload is required.
+Saved MCM settings override the INI defaults.
 
-Required license and third-party notices are included with this archive.
+Receiver & Visuals contains receiver scaling and the Hide original tracer and
+vapor trails toggle. Hiding defaults to On. Native laser beams, explosive
+models, muzzle flashes and impact effects are excluded and remain visible.
+
+Material-specific ricochet angles default to On; material-specific power loss
+defaults to Off. Penetrations are unlimited by default; ricochets are limited
+to two per projectile chain. Zero means unlimited for either limit.
+
+Logging
+-------
+The MCM Diagnostics page enables lightweight built-in logging. It records
+settings, MCM changes and concise impact results, limited to eight impact
+lines per second. Logging defaults to Off. Startup information, warnings and
+errors remain available.
+
+Log location: Documents/My Games/Fallout4/F4SE/BPR.log
+
+The optional, separately installed BPRDiagnostics companion provides deep
+capture for troubleshooting. It is not required for normal play or built-in
+logging and can produce large logs.
+
+Save safety
+-----------
+BPR adds no ESP records or Papyrus scripts. Let active shots finish before
+uninstalling.
+
+See CHANGELOG.txt for this release's changes. Required license and third-party
+notices are included in Licenses/, COPYRIGHT.md and THIRD_PARTY_NOTICES.md.

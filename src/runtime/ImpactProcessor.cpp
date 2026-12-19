@@ -1,3 +1,5 @@
+#include "runtime/Diagnostics.h"
+#include "runtime/Logging.h"
 /*
  * Processing the first unprocessed projectile impact before the native
  * ProcessImpacts call is informed by Penetration System by jarari. BPR uses a
@@ -12,6 +14,7 @@
 #include "core/SurfaceResponse.h"
 #include "engine/ProjectileLauncher.h"
 #include "engine/ProjectileMotion.h"
+#include "engine/VisualDiagnostics.h"
 #include "engine/RayQuery.h"
 #include "runtime/ContinuationState.h"
 #include "runtime/RuntimeConfig.h"
@@ -136,6 +139,20 @@ namespace BPR::Runtime
             return projectile.explosion != nullptr || base.data.explosionType != nullptr;
         }
 
+        bool HasTypedWeaponDamage(const RE::Projectile& projectile) noexcept {
+            if(!projectile.weaponSource.object || !projectile.weaponSource.object->As<RE::TESObjectWEAP>())return false;
+            const auto* instance=static_cast<const RE::TESObjectWEAP::InstanceData*>(projectile.weaponSource.instanceData.get());
+            if(!instance || !instance->damageTypes)return false;
+            std::size_t checked=0;
+            for(const auto& channel:*instance->damageTypes){
+                if(++checked>64)break;
+                if(channel.first && channel.first->As<RE::BGSDamageType>() &&
+                    ((channel.second.i>0 && channel.second.i<=1000000) ||
+                     (std::isfinite(channel.second.f) && channel.second.f>0.001F && channel.second.f<=1000000)))return true;
+            }
+            return false;
+        }
+
         std::span<const Core::BoundaryHit> Hits(const Engine::BoundaryBatch& batch) noexcept
         {
             return { batch.hits.data(), batch.count };
@@ -193,11 +210,12 @@ namespace BPR::Runtime
                 .currentFraction = state.remainingFraction,
                 .priorRebounds = state.reboundCount,
                 .variationSeed = (static_cast<std::uint64_t>(handle) << 32U) ^ token ^ state.chainID,
-                .mode = mode
+                .mode = mode,
+                .hasTypedWeaponDamage = projectileProfile.energyBeam && HasTypedWeaponDamage(projectile)
             });
             if (!response.accepted) {
-                if (response.chanceRejected && settings.detailedLogging) {
-                    REX::INFO(
+                if (response.chanceRejected && BPR::Diagnostics::Active()) {
+                    BPR::Diagnostics::Trace(
                         "[BPR-DIAG] chain={} rebound chance rejected mode={} roll={:.2f} chance={:.2f}",
                         state.chainID,
                         mode == Core::ReboundMode::kGlancingPriority ? "glancing" : "residual",
@@ -216,11 +234,21 @@ namespace BPR::Runtime
                     relativePowerScale,
                     state.remainingFraction, settings.thickness.entrySeparation,
                     state, Engine::ContinuationKind::kRebound,
-                    settings.detailedLogging)) {
+                    projectileProfile.energyBeam,
+                    BPR::Diagnostics::Active())) {
                 return false;
             }
-            if (settings.detailedLogging) {
-                REX::INFO(
+            if (BPR::Logging::Enabled()) {
+                const auto* base=projectile.GetObjectReference();
+                BPR::Logging::Record({.outcome=BPR::Logging::Outcome::Ricochet,.chain=state.chainID,
+                    .ammo=projectile.ammoSource?projectile.ammoSource->GetFormID():0,
+                    .projectile=base?base->GetFormID():0,.shooter=static_cast<std::uint32_t>(state.shooterClass),
+                    .count=state.reboundCount,.limit=controls.maxRicochets,
+                    .material=surface.runtimeName,.family=surface.familyName,.remaining=state.remainingFraction,
+                    .angle=response.planeAngleDegrees,.angleLimit=response.effectiveAngleLimitDegrees});
+            }
+            if (BPR::Diagnostics::Active()) {
+                BPR::Diagnostics::Trace(
                     "[BPR] chain={} rebound planeAngle={:.2f} materialReferenceAngle={:.2f} effectiveAngle={:.2f} materialLoss={:.3f} chance={:.2f}/{:.2f} costPercent={:.2f} remaining={:.4f} count={}/{} material={}->{}",
                     state.chainID, response.planeAngleDegrees,
                     surface.profile.materialRicochetAngleDegrees,
@@ -273,7 +301,7 @@ namespace BPR::Runtime
                 entryPoint, Core::Scale(incoming, maximumDepth + settings.thickness.duplicateSeparation));
             Engine::BoundaryBatch forward = Engine::QueryBoundaries(
                 projectile, ShooterActor(projectile), projectileBase,
-                ToEngine(forwardStart), ToEngine(forwardEnd), settings.detailedLogging);
+                ToEngine(forwardStart), ToEngine(forwardEnd), BPR::Diagnostics::Active());
 
             const Core::SurfaceEntry entry{
                 .point = entryPoint,
@@ -295,7 +323,7 @@ namespace BPR::Runtime
                     entryPoint, Core::Scale(incoming, settings.thickness.entrySeparation));
                 reverse = Engine::QueryBoundaries(
                     projectile, ShooterActor(projectile), projectileBase,
-                    ToEngine(reverseStart), ToEngine(reverseEnd), settings.detailedLogging);
+                    ToEngine(reverseStart), ToEngine(reverseEnd), BPR::Diagnostics::Active());
                 if (reverse.completed) {
                     solution = Core::SolveThickness(
                         entry, maximumDepth, Hits(forward), Hits(reverse), settings.thickness);
@@ -326,11 +354,20 @@ namespace BPR::Runtime
                     localFraction,
                     state.remainingFraction, settings.thickness.entrySeparation,
                     state, Engine::ContinuationKind::kPenetration,
-                    settings.detailedLogging)) {
+                    projectileProfile.energyBeam,
+                    BPR::Diagnostics::Active())) {
                 return false;
             }
-            if (settings.detailedLogging) {
-                REX::INFO(
+            if (BPR::Logging::Enabled()) {
+                BPR::Logging::Record({.outcome=BPR::Logging::Outcome::Penetration,.chain=state.chainID,
+                    .ammo=projectile.ammoSource?projectile.ammoSource->GetFormID():0,
+                    .projectile=projectileBase.GetFormID(),.shooter=static_cast<std::uint32_t>(state.shooterClass),
+                    .count=state.penetrationCount,.limit=controls.maxPenetrations,
+                    .material=surface.runtimeName,.family=surface.familyName,
+                    .thickness=solution.thickness,.maximumDepth=maximumDepth,.remaining=state.remainingFraction});
+            }
+            if (BPR::Diagnostics::Active()) {
+                BPR::Diagnostics::Trace(
                     "[BPR] chain={} penetration thickness={:.3f}/{:.3f} local={:.4f} cumulative={:.4f} deflection={:.2f}/{:.2f} count={}/{} confidence={} rays={} hits={}/{} material={}->{} ammoDepth={:.2f} profile={:.2f} receiver={:.2f} surface={:.2f}",
                     state.chainID, solution.thickness, maximumDepth, localFraction,
                     state.remainingFraction, deflection, settings.penetrationVariationDegrees,
@@ -392,14 +429,14 @@ namespace BPR::Runtime
                 const auto progress = Core::ForwardProgress(
                     state.launchPoint, state.requestedDirection, impactPoint);
                 if (!progress || *progress < -Core::kContinuationBacktrackTolerance) {
-                    if (settings.detailedLogging) {
+                    if (BPR::Diagnostics::Active()) {
                         if (progress) {
                             const Core::Vector3 motionDirection =
                                 Engine::CurrentTravelDirection(projectile, *base);
                             const float directionAlignment =
                                 Core::Dot(state.requestedDirection, motionDirection);
                             const RE::NiPoint3 position = projectile.GetPosition();
-                            REX::INFO(
+                            BPR::Diagnostics::Trace(
                                 "[BPR-DIAG] continuation chain={} handle={:08X} stopped: backward progress {:.3f} impact=({:.2f},{:.2f},{:.2f}) position=({:.2f},{:.2f},{:.2f}) launch=({:.2f},{:.2f},{:.2f}) requested=({:.4f},{:.4f},{:.4f}) actualDirection=({:.4f},{:.4f},{:.4f}) alignment={:.4f} movement=({:.3f},{:.3f},{:.3f}) velocity=({:.3f},{:.3f},{:.3f}) angles=({:.4f},{:.4f}) distanceMoved={:.3f} range={:.3f}",
                                 state.chainID, handle, *progress,
                                 impactPoint.x, impactPoint.y, impactPoint.z,
@@ -415,7 +452,7 @@ namespace BPR::Runtime
                                 projectile.data.angle.x, projectile.data.angle.z,
                                 projectile.distanceMoved, projectile.range);
                         } else {
-                            REX::INFO(
+                            BPR::Diagnostics::Trace(
                                 "[BPR-DIAG] continuation chain={} handle={:08X} stopped: invalid progress geometry",
                                 state.chainID, handle);
                         }
@@ -454,9 +491,11 @@ namespace BPR::Runtime
             const Core::ProjectileProfile projectileProfile =
                 Runtime::AmmoProfile(*configuration, projectile.ammoSource, base);
             const ResolvedSurface surface = Runtime::Surface(*configuration, impact->materialType);
+            Engine::VisualDiagnosticBind(projectile,state.chainID,0,state.validateForwardProgress,ToCore(impact->location));
+            Engine::VisualDiagnosticSnapshot(projectile,"impact");
 
-            if (settings.detailedLogging) {
-                REX::INFO(
+            if (BPR::Diagnostics::Active()) {
+                BPR::Diagnostics::Trace(
                     "[BPR-DIAG] impact phase={} chain={} handle={:08X} index={} damage={:.3f} power={:.5f} remaining={:.4f} deferredShooterApplied={} shooterClass={} ownerClass={} projectileFlags={:08X} profileDepth={:.3f} energyBeam={}",
                     phase == ImpactPhase::kImpactAdded ? "add" : "process",
                     state.chainID, handle, impactIndex, projectile.damage, projectile.power,
@@ -485,6 +524,12 @@ namespace BPR::Runtime
                     Core::ReboundMode::kResidualEnergy)) {
                 ReleaseClaim(handle, phase);
                 return;
+            }
+            if (BPR::Logging::Enabled()) {
+                BPR::Logging::Record({.outcome=BPR::Logging::Outcome::Stopped,.chain=state.chainID,
+                    .ammo=projectile.ammoSource?projectile.ammoSource->GetFormID():0,
+                    .projectile=base->GetFormID(),.shooter=static_cast<std::uint32_t>(state.shooterClass),
+                    .material=surface.runtimeName,.family=surface.familyName});
             }
             ReleaseClaim(handle, phase);
         } catch (const std::exception& exception) {

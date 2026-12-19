@@ -1,8 +1,12 @@
 #include "engine/ImpactHooks.h"
 #include "engine/ProjectileVisuals.h"
+#include "engine/StockEffects.h"
+#include "engine/VisualDiagnostics.h"
 #include "runtime/ContinuationState.h"
 #include "runtime/MCMReload.h"
 #include "runtime/RuntimeConfig.h"
+#include "runtime/Diagnostics.h"
+#include "runtime/SupportedRuntimes.h"
 
 namespace Main
 {
@@ -12,20 +16,19 @@ namespace Main
 
         constexpr bool SupportedRuntime(REL::Version version) noexcept
         {
-            return version == F4SE::RUNTIME_1_10_163 ||
-                version == F4SE::RUNTIME_1_10_984 ||
-                version == F4SE::RUNTIME_1_11_191 ||
-                version == F4SE::RUNTIME_1_11_221 ||
-                version == F4SE::RUNTIME_1_11_240;
+            return BPR::Runtime::SupportsRuntime(version);
         }
 
-        static_assert(SupportedRuntime(F4SE::RUNTIME_1_10_984));
+        static_assert(SupportedRuntime(F4SE::RUNTIME_1_10_163));
 
         void ResetState()
         {
             BPR::Runtime::ReloadConfiguration();
             BPR::Runtime::CaptureMCMState();
             BPR::Runtime::ClearAllChains();
+            BPR::Engine::ResetStockEffects();
+            BPR::Engine::VisualDiagnosticReset();
+            BPR::Diagnostics::Publish({.kind=BPR::Diagnostics::Kind::Reset});
         }
 
         void OnMessage(F4SE::MessagingInterface::Message* message)
@@ -34,6 +37,10 @@ namespace Main
                 return;
             }
             switch (message->type) {
+            case F4SE::MessagingInterface::kPreLoadGame:
+                BPR::Engine::ResetStockEffects();
+                BPR::Engine::VisualDiagnosticReset();
+                break;
             case F4SE::MessagingInterface::kGameDataReady:
                 ResetState();
                 BPR::Runtime::InstallMCMReload();
@@ -64,7 +71,7 @@ namespace Main
                 REX::ERROR("BPR could not register the F4SE message listener");
                 return;
             }
-            REX::INFO("BPR 3.1.0 initialized for Fallout 4 {}", f4se->RuntimeVersion().string());
+            REX::INFO("BPR 3.2.0 initialized for Fallout 4 {}", f4se->RuntimeVersion().string());
             g_initialized = true;
         });
         return g_initialized;
@@ -80,17 +87,17 @@ namespace Main
         // be discoverable through CommonLib's singleton during the query phase.
         info->infoVersion = F4SE::PluginInfo::kVersion;
         info->name = "BPR";
-        info->version = REL::Version{ 3, 1, 0, 0 }.pack();
+        info->version = REL::Version{ 3, 2, 0, 0 }.pack();
         return SupportedRuntime(f4se->RuntimeVersion());
     }
 
     F4SE_PLUGIN_LOAD(const F4SE::LoadInterface* f4se)
     {
-        return f4se && InitPlugin(f4se);
+        return f4se && SupportedRuntime(f4se->RuntimeVersion()) && InitPlugin(f4se);
     }
 
     F4SE_PLUGIN_PRELOAD(const F4SE::LoadInterface* f4se)
     {
-        return f4se && InitPlugin(f4se);
+        return f4se && SupportedRuntime(f4se->RuntimeVersion()) && InitPlugin(f4se);
     }
 }

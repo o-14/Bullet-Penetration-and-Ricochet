@@ -78,7 +78,11 @@ namespace BPR::Core
 
         const float gameplayDamage = std::max(input.originalDamage, 0.0F);
         const float carriedFraction = std::clamp(input.currentFraction, 0.0F, 1.0F);
-        if (!std::isfinite(gameplayDamage) || gameplayDamage <= kMinimumGameplayDamage ||
+        // Energy-only weapons may carry their damage in the fired instance's
+        // typed channels while Projectile::damage (physical damage) is zero.
+        // This is eligibility only: never invent or replace gameplay damage.
+        if (!std::isfinite(gameplayDamage) || input.originalDamage < 0.0F ||
+            (gameplayDamage <= kMinimumGameplayDamage && !input.hasTypedWeaponDamage) ||
             !std::isfinite(carriedFraction) || carriedFraction <= kMinimumRemainingFraction) {
             return result;
         }

@@ -1,8 +1,8 @@
 #include <winres.h>
 
 1 VERSIONINFO
-FILEVERSION 3, 1, 0, 0
-PRODUCTVERSION 3, 1, 0, 0
+FILEVERSION 3, 2, 0, 0
+PRODUCTVERSION 3, 2, 0, 0
 FILEFLAGSMASK 0x17L
 #ifdef _DEBUG
     FILEFLAGS 0x1L
@@ -10,7 +10,7 @@ FILEFLAGSMASK 0x17L
     FILEFLAGS 0x0L
 #endif
 FILEOS 0x4L
-FILETYPE 0x1L
+FILETYPE 0x2L
 FILESUBTYPE 0x0L
 BEGIN
     BLOCK "StringFileInfo"
@@ -19,12 +19,12 @@ BEGIN
         BEGIN
             VALUE "Comments", ""
             VALUE "FileDescription", "Bullet Penetration and Ricochet"
-            VALUE "FileVersion", "3.1.0"
+            VALUE "FileVersion", "3.2.0"
             VALUE "InternalName", "BPR"
             VALUE "LegalCopyright", "o14"
             VALUE "LegalTrademarks", "GPL-3.0 License"
             VALUE "ProductName", "BPR"
-            VALUE "ProductVersion", "3.1.0"
+            VALUE "ProductVersion", "3.2.0"
         END
     END
     BLOCK "VarFileInfo"
